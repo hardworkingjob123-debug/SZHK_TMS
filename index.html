@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>深國際 x 域塔 | 深港聯動TMS CONTROL CENTER</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;600;700&family=Inter:wght@400;500;600&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { 
+            --accent: #00f2ff; 
+            --reitar: #f4d03f; 
+            --bg: #020508; 
+            --port-green: #00ff88; 
+            --port-red: #ff4d4d; 
+            --panel-bg: rgba(10, 17, 24, 0.9);
+            --glass: rgba(255, 255, 255, 0.03);
+        }
+        
+        * { box-sizing: border-box; }
+        body { 
+            margin: 0; padding: 0; 
+            background-color: var(--bg); color: #fff; 
+            font-family: 'Inter', "Microsoft JhengHei", sans-serif; 
+            height: 100vh; overflow: hidden; display: flex; 
+        }
+        
+        #map { height: 100vh; flex-grow: 1; background: #010a14; z-index: 1; }
+
+        /* 左側導航指揮艙 */
+        #sidebar { 
+            width: 420px; 
+            height: 100vh; 
+            background: var(--bg); 
+            border-right: 1px solid rgba(0, 242, 255, 0.3); 
+            z-index: 1001; 
+            display: flex; 
+            flex-direction: column; 
+            padding: 20px; 
+            box-shadow: 10px 0 30px rgba(0,0,0,0.8);
+            backdrop-filter: blur(10px);
+        }
+
+        .title-group { margin-bottom: 25px; border-bottom: 2px solid var(--accent); padding-bottom: 10px; }
+        .title-group h1 { 
+            margin: 0; 
+            font-family: 'Exo 2'; 
+            font-size: 20px; 
+            color: var(--accent); 
+            letter-spacing: 1px; 
+            line-height: 1.2; 
+            font-weight: 700; 
+            white-space: nowrap; 
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .title-group p { margin: 5px 0 0 0; font-size: 12px; color: var(--reitar); letter-spacing: 1px; font-weight: 600; }
+        
+        /* 口岸監控 */
+        .config-label { font-size: 11px; color: #66ccff; margin-bottom: 8px; display: block; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+        .border-status-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+        .border-item {
+            background: var(--glass);
+            padding: 10px 12px;
+            border-radius: 4px;
+            border: 1px solid rgba(255,255,255,0.05);
+            border-left: 4px solid var(--port-green);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: 0.3s;
+        }
+        .border-item:hover { background: rgba(0, 242, 255, 0.05); }
+        .border-item.busy { border-left-color: var(--port-red); }
+        .border-name { font-size: 13px; color: #ccc; }
+        .border-val { font-size: 12px; font-weight: bold; font-family: 'Roboto Mono'; }
+        .status-smooth { color: var(--port-green); }
+        .status-busy { color: var(--port-red); }
+
+        /* 運力配置 */
+        .config-box { 
+            background: var(--glass);
+            padding: 15px; 
+            border-radius: 6px; 
+            border: 1px solid rgba(0,242,255,0.2); 
+            margin-bottom: 20px; 
+        }
+        .fleet-info { display: flex; align-items: center; gap: 10px; }
+        .fleet-dot { width: 8px; height: 8px; background: var(--reitar); border-radius: 50%; box-shadow: 0 0 10px var(--reitar); }
+        
+        /* TMS 控制核心 */
+        .tms-calculator { flex-grow: 1; overflow-y: auto; padding-right: 5px; }
+        .section-header { font-size: 12px; color: var(--accent); margin: 15px 0 10px 0; text-transform: uppercase; letter-spacing: 1.5px; display: flex; align-items: center; gap: 8px; }
+        .section-header::after { content: ""; flex-grow: 1; height: 1px; background: rgba(0,242,255,0.2); }
+        
+        .node-selector-container { 
+            position: relative; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 10px; 
+            margin-bottom: 15px;
+        }
+        select { 
+            width: 100%; 
+            background: #0c151d; 
+            border: 1px solid rgba(0,242,255,0.3); 
+            color: #fff; 
+            padding: 12px; 
+            border-radius: 6px; 
+            font-size: 14px; 
+            outline: none; 
+            cursor: pointer; 
+            appearance: none;
+            transition: 0.3s; 
+        }
+        select:focus { border-color: var(--accent); box-shadow: 0 0 10px rgba(0,242,255,0.2); }
+        
+        .swap-btn {
+            position: absolute;
+            right: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 36px;
+            height: 36px;
+            background: #1a2631;
+            border: 1px solid var(--accent);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 10;
+            transition: 0.3s;
+            box-shadow: 0 0 15px rgba(0,0,0,0.5);
+        }
+        .swap-btn:hover { background: var(--accent); transform: translateY(-50%) rotate(180deg); }
+        .swap-btn svg { fill: var(--accent); transition: 0.3s; }
+        .swap-btn:hover svg { fill: #000; }
+
+        /* 結果展示面板 */
+        .result-panel { 
+            padding: 18px; 
+            border: 1px solid var(--reitar); 
+            background: linear-gradient(135deg, rgba(244,208,63,0.1) 0%, rgba(0,0,0,0.4) 100%); 
+            border-radius: 8px; 
+            animation: slideIn 0.5s ease;
+            margin-top: 15px;
+        }
+        .eta-main { display: flex; align-items: baseline; gap: 10px; margin-bottom: 15px; }
+        .eta-val { font-size: 48px; font-family: 'Roboto Mono'; color: var(--reitar); font-weight: 700; line-height: 1; text-shadow: 0 0 20px rgba(244,208,63,0.4); }
+        .eta-unit { font-size: 16px; color: var(--reitar); font-weight: 600; }
+        
+        .analysis-box { background: rgba(0,0,0,0.5); padding: 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); }
+        .analysis-title { font-size: 11px; color: var(--accent); font-weight: 700; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+        .analysis-item { font-size: 12px; line-height: 1.6; color: #e5e7eb; margin-bottom: 8px; padding-left: 10px; border-left: 2px solid rgba(0,242,255,0.3); }
+        .analysis-item b { color: #fff; font-weight: 600; }
+
+        /* 即時日誌滾動 */
+        .live-logs {
+            height: 90px;
+            background: rgba(0,0,0,0.3);
+            margin-top: 15px;
+            border-radius: 4px;
+            padding: 8px;
+            font-family: 'Roboto Mono', monospace;
+            font-size: 10px;
+            color: #00ff88;
+            overflow: hidden;
+            border: 1px solid rgba(0,255,136,0.1);
+        }
+        .log-entry { margin-bottom: 4px; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
+
+        /* 地圖標籤與路徑 */
+        .modern-label { 
+            background: rgba(2, 5, 8, 0.9) !important; 
+            border: 1px solid var(--accent) !important; 
+            color: #fff !important; 
+            font-size: 12px !important; 
+            padding: 6px 12px !important;
+            border-radius: 4px !important;
+            box-shadow: 0 0 15px rgba(0, 0, 0, 1);
+            font-weight: 600 !important;
+            cursor: pointer !important;
+            transition: all 0.2s ease;
+            pointer-events: auto !important;
+        }
+        .modern-label:hover {
+            border-color: #fff !important;
+            transform: scale(1.05);
+            background: rgba(0, 242, 255, 0.2) !important;
+        }
+        .modern-label-hk { border-color: var(--reitar) !important; color: var(--reitar) !important; }
+        .modern-label-hk:hover { background: rgba(244, 208, 63, 0.2) !important; }
+
+        .label-selected-start { border-color: var(--port-red) !important; box-shadow: 0 0 20px var(--port-red) !important; }
+        .label-selected-end { border-color: var(--port-green) !important; box-shadow: 0 0 20px var(--port-green) !important; }
+
+        .logistics-path { 
+            stroke-dasharray: 10, 15; 
+            animation: dash 20s linear infinite; 
+            filter: drop-shadow(0 0 5px var(--accent));
+        }
+        
+        @keyframes dash { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+
+        /* 頁尾統計 */
+        .footer-stats { margin-top: auto; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 15px; }
+        .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .stat-card { background: var(--glass); padding: 8px; border-radius: 4px; text-align: center; }
+        .stat-label { font-size: 9px; color: #888; display: block; margin-bottom: 2px; }
+        .stat-num { font-size: 13px; font-weight: bold; color: var(--port-green); font-family: 'Roboto Mono'; }
+    </style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<div id="sidebar">
+    <div class="title-group">
+        <h1>深港聯動TMS CONTROL CENTER</h1>
+        <p>深國際 x 域塔 REITART</p>
+    </div>
+
+    <span class="config-label">LIVE BORDER STATUS (口岸實時監控)</span>
+    <div class="border-status-grid" id="borderGrid">
+        <div class="border-item" id="border-szw"><span class="border-name">深圳灣</span><span class="border-val status-smooth">暢通 12m</span></div>
+        <div class="border-item busy" id="border-gzm"><span class="border-name">港珠澳</span><span class="border-val status-busy">繁忙 45m</span></div>
+        <div class="border-item" id="border-hg"><span class="border-name">皇崗口岸</span><span class="border-val status-smooth">暢通 15m</span></div>
+        <div class="border-item" id="border-lt"><span class="border-name">蓮塘口岸</span><span class="border-val status-smooth">暢通 08m</span></div>
+    </div>
+
+    <div class="config-box">
+        <span class="config-label">當前調度車隊 / FLEET</span>
+        <div class="fleet-info">
+            <div class="fleet-dot"></div>
+            <div style="flex-grow:1">
+                <div style="font-size: 14px; font-weight: 600;">深國際自營冷鏈車隊</div>
+                <div style="font-size: 11px; color: #888;">20-40噸重型掛車 | 雙牌照</div>
+            </div>
+            <span class="tag" style="font-size:10px; background:var(--reitar); color:#000; padding:2px 6px; border-radius:2px; font-weight:bold;">GPS ACTIVE</span>
+        </div>
+    </div>
+
+    <div class="tms-calculator">
+        <div class="section-header">路徑規劃核心 / ROUTE ENGINE</div>
+        <div class="node-selector-container">
+            <select id="startNode" onchange="calculateTMS()"></select>
+            <div class="swap-btn" onclick="swapNodes()" title="切換起終點">
+                <svg width="20" height="20" viewBox="0 0 24 24">
+                    <path d="M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3L5 6.99h3V14h2V6.99h3L9 3z"/>
+                </svg>
+            </div>
+            <select id="endNode" onchange="calculateTMS()"></select>
+        </div>
+
+        <div id="resultPanel" class="result-panel" style="display:none;">
+            <div id="modeTitle" style="font-size:11px; color:var(--reitar); margin-bottom:10px; font-weight:700; text-transform:uppercase;"></div>
+            <div class="eta-main">
+                <div id="etaVal" class="eta-val">--</div>
+                <div class="eta-unit">小時 (ETA)</div>
+            </div>
+            
+            <div class="analysis-box">
+                <div class="analysis-title">
+                    <span>運輸指標分析</span>
+                    <span id="distVal" style="color:var(--port-green)">0 KM</span>
+                </div>
+                <div id="analysisContent"></div>
+                <div style="margin-top:10px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.05); font-size:10px; color:#666; display:flex; justify-content:space-between;">
+                    <span>預估碳排: <b id="carbonVal">--</b> kg</span>
+                    <span>監控狀態: <b style="color:var(--port-green)">正常</b></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="live-logs" id="logBox">
+            <!-- 這裡會由 JS 動態生成 -->
+        </div>
+    </div>
+
+    <div class="footer-stats">
+        <div class="stat-grid">
+            <div class="stat-card">
+                <span class="stat-label">今日在途車輛</span>
+                <span class="stat-num" id="onRoadVeh">142</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">口岸平均時效</span>
+                <span class="stat-num">22min</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    // 初始化地圖
+    const map = L.map('map', { 
+        center: [32.0, 114.0], 
+        zoom: 5,                
+        zoomControl: false,
+        attributionControl: false 
+    });
+    
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png').addTo(map);
+
+    // 站點數據
+    const warehouses = [
+        { id: "hk_kw", name: "香港葵涌 chillboxx", lat: 22.3552, lng: 114.1255, type: 'HK', dir: 'right', offset: [35, 35] }, 
+        { id: "sz_lg", name: "深圳黎光樞紐", lat: 22.7550, lng: 114.0530, type: 'SZ', dir: 'top', offset: [0, -45] },       
+        { id: "zs_hs", name: "中山橫欄園區", lat: 22.5200, lng: 113.2500, type: 'CN', dir: 'left', offset: [-35, 35] },    
+        { id: "wh_cx", name: "武漢蔡甸園區", lat: 30.5833, lng: 114.0500, type: 'CN', dir: 'left', offset: [-15, -8] }, 
+        { id: "hz_djd", name: "杭州大江東項目", lat: 30.2350, lng: 120.5350, type: 'CN', dir: 'bottom', offset: [0, 20] },
+        { id: "nj_jn", name: "南京江寧園區", lat: 31.8452, lng: 118.8655, type: 'CN', dir: 'top', offset: [0, -20] },
+        { id: "sh_mh", name: "上海閔行園區", lat: 31.0855, lng: 121.3650, type: 'CN', dir: 'right', offset: [12, 0] },
+        { id: "bj_fs", name: "北京京西南中心", lat: 39.7350, lng: 116.0550, type: 'CN', dir: 'top', offset: [0, -15] },
+        { id: "sjz_zd", name: "石家莊正定園", lat: 38.1550, lng: 114.5450, type: 'CN', dir: 'bottom', offset: [0, 15] },
+        { id: "cd_xj", name: "成都新津項目", lat: 30.4100, lng: 103.8100, type: 'CN', dir: 'left', offset: [-12, 0] }
+    ];
+
+    let markerObjects = {};
+    let currentPath = null;
+    const sSelect = document.getElementById('startNode');
+    const eSelect = document.getElementById('endNode');
+
+    sSelect.add(new Option("請選擇起始發貨站點", ""));
+    eSelect.add(new Option("請選擇目的地配送站點", ""));
+
+    function selectWarehouse(whId) {
+        if (!sSelect.value || (sSelect.value && eSelect.value)) {
+            sSelect.value = whId;
+            eSelect.value = "";
+        } else {
+            eSelect.value = whId;
+        }
+        calculateTMS();
+    }
+
+    warehouses.forEach(wh => {
+        const optS = new Option(wh.name, wh.id);
+        const optE = new Option(wh.name, wh.id);
+        sSelect.add(optS);
+        eSelect.add(optE);
+        
+        const isHK = wh.type === 'HK';
+        const isSZ = wh.type === 'SZ';
+
+        const marker = L.circleMarker([wh.lat, wh.lng], {
+            radius: isSZ || isHK ? 8 : 5,
+            fillColor: isHK ? '#f4d03f' : '#00f2ff',
+            color: '#fff', 
+            weight: 2, 
+            fillOpacity: 1,
+            interactive: true
+        }).addTo(map);
+        
+        const tooltip = marker.bindTooltip(wh.name, { 
+            permanent: true, 
+            direction: wh.dir, 
+            offset: wh.offset,
+            className: isHK ? 'modern-label modern-label-hk' : 'modern-label'
+        });
+
+        marker.on('click', () => selectWarehouse(wh.id));
+        
+        marker.on('add', function() {
+            const label = this.getTooltip()._container;
+            if (label) {
+                label.style.pointerEvents = 'auto';
+                label.onclick = (e) => {
+                    e.stopPropagation();
+                    selectWarehouse(wh.id);
+                };
+            }
+        });
+
+        markerObjects[wh.id] = marker;
+    });
+
+    function swapNodes() {
+        const temp = sSelect.value;
+        sSelect.value = eSelect.value;
+        eSelect.value = temp;
+        calculateTMS();
+    }
+
+    function calculateTMS() {
+        const startWhId = sSelect.value;
+        const endWhId = eSelect.value;
+        const startWh = warehouses.find(w => w.id === startWhId);
+        const endWh = warehouses.find(w => w.id === endWhId);
+        
+        const panel = document.getElementById('resultPanel');
+        const analysis = document.getElementById('analysisContent');
+        const modeTitle = document.getElementById('modeTitle');
+        const distLabel = document.getElementById('distVal');
+        const carbonLabel = document.getElementById('carbonVal');
+
+        Object.keys(markerObjects).forEach(id => {
+            const wh = warehouses.find(w => w.id === id);
+            const isHK = wh.type === 'HK';
+            const isSZ = wh.type === 'SZ';
+            
+            markerObjects[id].setStyle({ 
+                radius: isSZ || isHK ? 8 : 5, 
+                weight: 2, 
+                fillColor: isHK ? '#f4d03f' : '#00f2ff' 
+            });
+
+            const tooltip = markerObjects[id].getTooltip();
+            if (tooltip && tooltip._container) {
+                tooltip._container.classList.remove('label-selected-start', 'label-selected-end');
+            }
+        });
+
+        if (startWh && endWh && startWh.id !== endWh.id) {
+            markerObjects[startWh.id].setStyle({ weight: 5, radius: 12, fillColor: '#ff4d4d' });
+            markerObjects[endWh.id].setStyle({ weight: 5, radius: 12, fillColor: '#00ff88' });
+
+            const sTooltip = markerObjects[startWh.id].getTooltip();
+            const eTooltip = markerObjects[endWh.id].getTooltip();
+            if (sTooltip && sTooltip._container) sTooltip._container.classList.add('label-selected-start');
+            if (eTooltip && eTooltip._container) eTooltip._container.classList.add('label-selected-end');
+
+            const szHub = warehouses.find(w => w.id === 'sz_lg'); 
+            const hkHub = warehouses.find(w => w.id === 'hk_kw');
+            const isHKInvolved = (startWh.type === 'HK' || endWh.type === 'HK');
+            
+            const rawDist = L.latLng(startWh.lat, startWh.lng).distanceTo(L.latLng(endWh.lat, endWh.lng)) / 1000;
+            const roadDist = Math.round(rawDist * 1.28);
+            distLabel.innerText = roadDist + " KM";
+            carbonLabel.innerText = (roadDist * 0.85).toFixed(1);
+
+            const cruiseSpeed = 75; 
+            const loadingTime = 1.2; 
+            let totalHrs = 0;
+            let detailHtml = "";
+
+            if (isHKInvolved) {
+                const cnNode = startWh.type === 'CN' ? startWh : (endWh.type === 'CN' ? endWh : (startWh.type === 'SZ' ? startWh : (endWh.type === 'SZ' ? endWh : null)));
+                if (cnNode) {
+                    modeTitle.innerText = "智能跨境聯運路徑";
+                    const cnToSZDist = L.latLng(cnNode.lat, cnNode.lng).distanceTo(L.latLng(szHub.lat, szHub.lng)) / 1000 * 1.28;
+                    const transitToSZHrs = cnToSZDist / cruiseSpeed;
+                    let gateWait = 1.5; 
+                    const szToHKDist = L.latLng(szHub.lat, szHub.lng).distanceTo(L.latLng(hkHub.lat, hkHub.lng)) / 1000 * 1.15;
+                    const szToHKHrs = szToHKDist / 45 + 0.5; 
+                    totalHrs = loadingTime + transitToSZHrs + gateWait + szToHKHrs;
+                    detailHtml = `
+                        <div class="analysis-item"><b>幹線段：</b>${cnNode.name} ↔ 黎光樞紐 (${transitToSZHrs.toFixed(1)}h)</div>
+                        <div class="analysis-item"><b>通關段：</b>深圳口岸報關與查驗預計 ${gateWait}h</div>
+                        <div class="analysis-item"><b>終端段：</b>香港本地支線配送預計 ${szToHKHrs.toFixed(1)}h</div>
+                    `;
+                    addLog(`跨境配對成功: ${startWh.name} ➔ ${endWh.name}`);
+                } else {
+                    modeTitle.innerText = "深港特快駁運";
+                    totalHrs = 1.8;
+                    detailHtml = `<div class="analysis-item"><b>點對點駁運：</b>預計 1.8h 抵達（含裝卸與通關）。</div>`;
+                    addLog(`啟動特快駁運: ${startWh.name} ➔ ${endWh.name}`);
+                }
+            } else {
+                modeTitle.innerText = "國內幹線冷鏈運輸";
+                const transitHrs = roadDist / cruiseSpeed;
+                totalHrs = loadingTime + transitHrs;
+                detailHtml = `<div class="analysis-item"><b>全程幹線：</b>全程巡航時速 ${cruiseSpeed}km/h，計入 1.2h 裝卸。</div>`;
+                addLog(`建立國內任務: ${startWh.name} ➔ ${endWh.name}`);
+            }
+
+            document.getElementById('etaVal').innerText = totalHrs.toFixed(1);
+            analysis.innerHTML = detailHtml;
+            panel.style.display = 'block';
+
+            if (currentPath) map.removeLayer(currentPath);
+            let pathCoords = [[startWh.lat, startWh.lng], [endWh.lat, endWh.lng]];
+            
+            if (isHKInvolved && startWh.id !== 'sz_lg' && endWh.id !== 'sz_lg') {
+                pathCoords = [[startWh.lat, startWh.lng], [szHub.lat, szHub.lng], [endWh.lat, endWh.lng]];
+            }
+            
+            currentPath = L.polyline(pathCoords, {
+                color: isHKInvolved ? '#f4d03f' : '#00f2ff',
+                weight: 4, 
+                opacity: 0.9, 
+                className: 'logistics-path'
+            }).addTo(map);
+            
+        } else {
+            panel.style.display = 'none';
+            if (currentPath) map.removeLayer(currentPath);
+        }
+    }
+
+    // --- 日誌系統 ---
+    const logTemplates = [
+        "車輛 [PLATE] 進入口岸報關區",
+        "黎光樞紐：冷鏈集裝箱自動分揀中",
+        "GPS校準完成：信號強度 優",
+        "冷鏈溫度監控：-18.5°C 正常",
+        "調度指令：[LOC] 預約位已確認",
+        "跨境電子鎖鏈路同步成功",
+        "即時路況：[BORDER] 通關時效提升",
+        "系統更新：雲倉庫存數據已同步",
+        "檢疫數據：已上傳至深港聯動平台",
+        "運單狀態：[PLATE] 已抵達目標園區"
+    ];
+    const plates = ["粵ZB6374港", "粵ZB8505港", "粵Z8211港", "粵ZA9923港"];
+    const borders = ["深圳灣", "港珠澳", "皇崗口岸", "蓮塘口岸"];
+
+    function generateRandomLog() {
+        let t = logTemplates[Math.floor(Math.random() * logTemplates.length)];
+        t = t.replace("[PLATE]", plates[Math.floor(Math.random() * plates.length)]);
+        t = t.replace("[LOC]", warehouses[Math.floor(Math.random() * warehouses.length)].name);
+        t = t.replace("[BORDER]", borders[Math.floor(Math.random() * borders.length)]);
+        return t;
+    }
+
+    function addLog(msg) {
+        const logBox = document.getElementById('logBox');
+        const entry = document.createElement('div');
+        const time = new Date().toLocaleTimeString('zh-HK', {hour12:false});
+        entry.className = 'log-entry';
+        entry.innerHTML = `> [${time}] ${msg}`;
+        
+        logBox.prepend(entry);
+        
+        // 限制顯示行數，防止撐開版面
+        if(logBox.children.length > 5) {
+            logBox.lastChild.remove();
+        }
+    }
+
+    // 模擬實時數據
+    setInterval(() => {
+        // 更新車輛數
+        const v = document.getElementById('onRoadVeh');
+        if(v) v.innerText = Math.floor(140 + Math.random() * 10);
+        
+        // 更新口岸狀態
+        const targets = ['border-szw', 'border-gzm', 'border-hg', 'border-lt'];
+        const target = targets[Math.floor(Math.random() * targets.length)];
+        const el = document.getElementById(target);
+        if (el) {
+            const isBusy = Math.random() > 0.85;
+            if (isBusy) {
+                el.classList.add('busy');
+                el.querySelector('.border-val').innerText = `擁堵 ${Math.floor(30 + Math.random()*20)}m`;
+                el.querySelector('.border-val').className = 'border-val status-busy';
+            } else {
+                el.classList.remove('busy');
+                el.querySelector('.border-val').innerText = `暢通 ${Math.floor(5 + Math.random()*15)}m`;
+                el.querySelector('.border-val').className = 'border-val status-smooth';
+            }
+        }
+
+        // 自動添加一條系統日誌（如果不頻繁的話）
+        if(Math.random() > 0.6) {
+            addLog(generateRandomLog());
+        }
+    }, 3000);
+
+    window.onload = () => {
+        // 初始填充日誌
+        for(let i=0; i<3; i++) {
+            setTimeout(() => addLog(generateRandomLog()), i * 500);
+        }
+        addLog("TMS 控制中心已就緒。");
+
+        warehouses.forEach(wh => {
+            const m = markerObjects[wh.id];
+            if(m && m.getTooltip() && m.getTooltip()._container) {
+                m.getTooltip()._container.style.pointerEvents = 'auto';
+                m.getTooltip()._container.onclick = () => selectWarehouse(wh.id);
+            }
+        });
+    };
+</script>
+</body>
+</html>
